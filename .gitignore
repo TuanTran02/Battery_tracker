@@ -488,3 +488,6 @@ $RECYCLE.BIN/
 
 # Fix: the generic *.app rule above also matches our BatteryTracker.App project dir
 !/src/BatteryTracker.App/
+
+# Published app (local install location, not source)
+/dist/
