@@ -1,13 +1,27 @@
-﻿using BatteryTracker.Core.Readers;
+﻿using BatteryTracker.Core.Devices;
+using BatteryTracker.Core.Readers;
 
-// Dev-only probe: fullscreen state, then each battery reader's output.
+// Dev-only probe: fullscreen state, then every battery reader's output.
 var (fsState, fsCovers) = BatteryTracker.Core.Fullscreen.FullscreenProbe.Query();
 Console.WriteLine($"-- fullscreen -- state={fsState} coversMonitor={fsCovers} shouldHide={BatteryTracker.Core.Fullscreen.FullscreenEvaluator.ShouldHide(fsState, fsCovers)}");
 
-Console.WriteLine("-- bluetooth --");
-foreach (var d in new BluetoothPropertyReader().Enumerate())
-    Console.WriteLine($"  [{(d.Connected ? "on " : "off")}] {d.Sample.Name} [{d.Sample.Category}] {d.Sample.Percent}%  id={d.Sample.DeviceId}");
+var connectedClassic = BatteryTracker.Core.Interop.BluetoothConnections.ConnectedAddresses();
+Console.WriteLine("-- bluetooth connected (classic, live) --");
+foreach (var a in connectedClassic) Console.WriteLine($"  {a:X12}");
 
-Console.WriteLine("-- dongle:aula --");
-foreach (var s in new AulaCompxDongleReader().Read())
-    Console.WriteLine($"  {s.Name} [{s.Category}] {s.Percent}%  id={s.DeviceId}");
+Console.WriteLine("-- bluetooth (all, * = shown) --");
+foreach (var d in new BluetoothPropertyReader().Enumerate())
+{
+    bool on = BluetoothPropertyReader.IsConnected(d.Sample.DeviceId, d.Arrival, d.Removal, connectedClassic);
+    Console.WriteLine($"  [{(on ? "*" : " ")}] {d.Sample.Name} [{d.Sample.Category}] {d.Sample.Percent}%  id={d.Sample.DeviceId}");
+}
+
+IBatteryReader[] dongles = { new AulaCompxDongleReader(), new X11MouseDongleReader() };
+foreach (var reader in dongles)
+{
+    Console.WriteLine($"-- {reader.Source} --");
+    var samples = reader.Read();
+    if (samples.Count == 0) Console.WriteLine("  (none)");
+    foreach (var s in samples)
+        Console.WriteLine($"  {s.Name} [{s.Category}] {s.Percent}%  id={s.DeviceId}");
+}

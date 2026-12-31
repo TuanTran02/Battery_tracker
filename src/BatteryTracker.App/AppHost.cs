@@ -67,7 +67,9 @@ public sealed class AppHost : IDisposable
         };
 
         var interval = TimeSpan.FromSeconds(Math.Max(3, _settings.PollIntervalSeconds));
-        _poller = new Poller(new IBatteryReader[] { new BluetoothPropertyReader(), new AulaCompxDongleReader() }, interval);
+        _poller = new Poller(
+            new IBatteryReader[] { new BluetoothPropertyReader(), new AulaCompxDongleReader(), new X11MouseDongleReader() },
+            interval);
         _poller.Updated += OnSamples;
         _poller.Start();
 

@@ -21,6 +21,8 @@ public static class HidInterop
     private const uint GENERIC_READ = 0x80000000;
     private const uint GENERIC_WRITE = 0x40000000;
     private const uint OPEN_EXISTING = 3;
+    private const uint FILE_FLAG_OVERLAPPED = 0x40000000;
+    private const int ERROR_IO_PENDING = 997;
     private const int HIDP_STATUS_SUCCESS = 0x00110000;
     private static Guid _hidGuid = new("4D1E55B2-F16F-11CF-88CB-001111000030");
 
@@ -40,6 +42,19 @@ public static class HidInterop
     private static extern IntPtr CreateFile(string name, uint access, uint share, IntPtr sec, uint disp, uint flags, IntPtr template);
     [DllImport("kernel32.dll")]
     private static extern bool CloseHandle(IntPtr h);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool ReadFile(IntPtr h, IntPtr buf, uint toRead, IntPtr read, ref OVERLAPPED ov);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr CreateEventW(IntPtr attr, bool manualReset, bool initialState, IntPtr name);
+    [DllImport("kernel32.dll")]
+    private static extern uint WaitForSingleObject(IntPtr h, uint ms);
+    [DllImport("kernel32.dll")]
+    private static extern bool GetOverlappedResult(IntPtr h, ref OVERLAPPED ov, out uint transferred, bool wait);
+    [DllImport("kernel32.dll")]
+    private static extern bool CancelIo(IntPtr h);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct OVERLAPPED { public IntPtr Internal, InternalHigh; public uint Offset, OffsetHigh; public IntPtr hEvent; }
 
     [DllImport("hid.dll")] private static extern bool HidD_GetPreparsedData(IntPtr h, out IntPtr pp);
     [DllImport("hid.dll")] private static extern bool HidD_FreePreparsedData(IntPtr pp);
@@ -127,5 +142,38 @@ public static class HidInterop
             return HidD_GetFeature(h, buf, buf.Length) ? buf : null;
         }
         finally { CloseHandle(h); }
+    }
+
+    /// <summary>
+    /// Reads one HID input report (byte 0 = report id), waiting up to <paramref name="timeoutMs"/>
+    /// for the device to send one. Returns null on timeout or failure. Used for devices (e.g. some
+    /// 2.4G mice) that push battery as an unsolicited input report rather than a feature report.
+    /// </summary>
+    public static byte[]? ReadInput(string path, int length, int timeoutMs)
+    {
+        if (length <= 0) return null;
+        IntPtr h = CreateFile(path, GENERIC_READ, 3, IntPtr.Zero, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, IntPtr.Zero);
+        if (h == (IntPtr)(-1)) return null;
+        IntPtr ev = CreateEventW(IntPtr.Zero, true, false, IntPtr.Zero);
+        IntPtr ubuf = Marshal.AllocHGlobal(length);
+        try
+        {
+            var ov = new OVERLAPPED { hEvent = ev };
+            if (!ReadFile(h, ubuf, (uint)length, IntPtr.Zero, ref ov))
+            {
+                if (Marshal.GetLastWin32Error() != ERROR_IO_PENDING) return null;
+                if (WaitForSingleObject(ev, (uint)timeoutMs) != 0) { CancelIo(h); return null; } // timeout
+            }
+            if (!GetOverlappedResult(h, ref ov, out uint read, false) || read == 0) return null;
+            var buf = new byte[length];
+            Marshal.Copy(ubuf, buf, 0, (int)Math.Min(read, (uint)length));
+            return buf;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(ubuf);
+            if (ev != IntPtr.Zero) CloseHandle(ev);
+            CloseHandle(h);
+        }
     }
 }

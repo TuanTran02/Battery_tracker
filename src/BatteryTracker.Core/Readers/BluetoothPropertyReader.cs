@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using BatteryTracker.Core.Devices;
+using BatteryTracker.Core.Interop;
 using BatteryTracker.Core.Model;
 
 namespace BatteryTracker.Core.Readers;
@@ -28,17 +30,47 @@ public sealed class BluetoothPropertyReader : IBatteryReader
 
     public IReadOnlyList<BatterySample> Read()
     {
+        var connectedClassic = BluetoothConnections.ConnectedAddresses();
         var result = new List<BatterySample>();
         foreach (var d in Enumerate())
-            if (d.Connected) result.Add(d.Sample);
+            if (IsConnected(d.Sample.DeviceId, d.Arrival, d.Removal, connectedClassic))
+                result.Add(d.Sample);
         return result;
     }
 
-    /// <summary>Every BT device that reports a battery level, with its connection state and
-    /// raw arrival/removal timestamps (FILETIME ticks). For diagnostics and for <see cref="Read"/>.</summary>
-    public IReadOnlyList<(BatterySample Sample, bool Connected, long Arrival, long Removal)> Enumerate()
+    /// <summary>
+    /// Whether a battery device is actually connected now. Classic (BR/EDR) devices are
+    /// checked against the live radio connection set by MAC address — this drops a
+    /// paired-but-powered-off device that Windows still reports with a stale level.
+    /// Devices that aren't classic (e.g. BLE), or whose MAC can't be read, fall back to
+    /// the arrival/removal timestamps.
+    /// </summary>
+    public static bool IsConnected(string deviceId, long arrival, long removal, HashSet<ulong> connectedClassic)
     {
-        var result = new List<(BatterySample, bool, long, long)>();
+        if (deviceId.StartsWith("BTHENUM", StringComparison.OrdinalIgnoreCase) && TryExtractMac(deviceId, out ulong mac))
+            return connectedClassic.Contains(mac);
+        return arrival >= removal;
+    }
+
+    /// <summary>Pulls the 12-hex-digit MAC out of a classic BT instance id
+    /// (…&amp;AABBCCDDEEFF_C00000000 → 0xAABBCCDDEEFF).</summary>
+    public static bool TryExtractMac(string deviceId, out ulong mac)
+    {
+        mac = 0;
+        int amp = deviceId.LastIndexOf('&');
+        if (amp < 0) return false;
+        string tail = deviceId[(amp + 1)..];
+        int us = tail.IndexOf('_');
+        if (us >= 0) tail = tail[..us];
+        return tail.Length is >= 12 and <= 16
+            && ulong.TryParse(tail, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out mac);
+    }
+
+    /// <summary>Every BT device that reports a battery level, with its raw arrival/removal
+    /// timestamps (FILETIME ticks). For diagnostics and for <see cref="Read"/>.</summary>
+    public IReadOnlyList<(BatterySample Sample, long Arrival, long Removal)> Enumerate()
+    {
+        var result = new List<(BatterySample, long, long)>();
         IntPtr set = SetupDiGetClassDevsW(IntPtr.Zero, null, IntPtr.Zero, DIGCF_PRESENT | DIGCF_ALLCLASSES);
         if (set == (IntPtr)(-1)) return result;
         try
@@ -55,14 +87,9 @@ public sealed class BluetoothPropertyReader : IBatteryReader
 
                 long arrival = GetFileTime(set, ref data, ref _arrivalKey);
                 long removal = GetFileTime(set, ref data, ref _removalKey);
-                // Connected now = not removed more recently than it last arrived.
-                // Conservative: only a strictly-newer removal marks it offline, so a
-                // device without reliable timestamps is still shown.
-                bool connected = arrival >= removal;
-
                 var sample = new BatterySample(
                     id, name, DeviceClassifier.Classify(name, 0, 0), pct, null, DateTimeOffset.Now, Source);
-                result.Add((sample, connected, arrival, removal));
+                result.Add((sample, arrival, removal));
             }
         }
         finally { SetupDiDestroyDeviceInfoList(set); }
