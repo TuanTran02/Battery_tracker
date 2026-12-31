@@ -1,26 +1,27 @@
 using System;
 using System.Windows.Threading;
-using BatteryTracker.Core.Fullscreen;
+using BatteryTracker.Core.Ui;
 
 namespace BatteryTracker.App.Fullscreen;
 
 /// <summary>
-/// Polls the fullscreen state ~1s and raises <see cref="HiddenChanged"/> (true = hide
-/// the overlay) only when the decision flips.
+/// Polls the display layout (taskbars + per-monitor fullscreen) ~1s and raises
+/// <see cref="LayoutChanged"/> only when something that affects overlay placement changes.
 /// </summary>
 public sealed class FullscreenWatcher
 {
     private readonly DispatcherTimer _timer;
-    private bool _lastHidden;
+    private readonly Func<IntPtr> _ownOverlay;
+    private DisplayLayout? _last;
 
-    public FullscreenWatcher()
+    public FullscreenWatcher(Func<IntPtr> ownOverlay)
     {
+        _ownOverlay = ownOverlay;
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _timer.Tick += (_, _) => Poll();
     }
 
-    /// <summary>Raised with true when the overlay should hide, false when it may show.</summary>
-    public event Action<bool>? HiddenChanged;
+    public event Action<DisplayLayout>? LayoutChanged;
 
     public void Start()
     {
@@ -32,10 +33,9 @@ public sealed class FullscreenWatcher
 
     private void Poll()
     {
-        var (state, covers) = FullscreenProbe.Query();
-        var hidden = FullscreenEvaluator.ShouldHide(state, covers);
-        if (hidden == _lastHidden) return;
-        _lastHidden = hidden;
-        HiddenChanged?.Invoke(hidden);
+        var layout = DisplayProbe.Query(_ownOverlay());
+        if (layout == _last) return; // record value-equality: only fire on a real change
+        _last = layout;
+        LayoutChanged?.Invoke(layout);
     }
 }

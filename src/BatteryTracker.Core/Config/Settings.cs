@@ -13,5 +13,8 @@ public class Settings
     public int DonglePollIntervalSeconds { get; set; } = 10;
     public bool AutoStart { get; set; } = true;
     public int OverlayMargin { get; set; } = 6;
+    /// <summary>Pixels reserved at the right of the secondary taskbar for the clock/date,
+    /// so the chip there never overlaps it.</summary>
+    public int ClockReserveWidth { get; set; } = 170;
     public Dictionary<string, DeviceOverride> Overrides { get; set; } = new();
 }

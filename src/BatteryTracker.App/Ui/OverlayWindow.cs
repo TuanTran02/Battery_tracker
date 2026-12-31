@@ -5,7 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
-using Microsoft.Win32;
+using System.Windows.Threading;
 using BatteryTracker.Core.Config;
 using BatteryTracker.Core.Model;
 using BatteryTracker.Core.Ui;
@@ -13,9 +13,10 @@ using BatteryTracker.Core.Ui;
 namespace BatteryTracker.App.Ui;
 
 /// <summary>
-/// Borderless always-on-top overlay docked bottom-left. Shows one chip per device
-/// (category icon + percent), green at/above the threshold, red below it. Never
-/// takes focus and never appears in Alt-Tab.
+/// Borderless always-on-top overlay that sits inside a taskbar strip (primary left, or
+/// secondary right when the primary monitor goes fullscreen). Shows one chip per device
+/// (category icon + percent), green at/above the threshold, red below it. Never takes
+/// focus and never appears in Alt-Tab.
 /// </summary>
 public sealed class OverlayWindow : Window
 {
@@ -28,6 +29,9 @@ public sealed class OverlayWindow : Window
 
     private readonly StackPanel _panel;
     private readonly Settings _settings;
+
+    private PixelRect? _taskbar;
+    private bool _rightAligned;
 
     public OverlayWindow(Settings settings)
     {
@@ -55,10 +59,31 @@ public sealed class OverlayWindow : Window
         };
 
         SourceInitialized += (_, _) => ApplyExStyles();
-        Loaded += (_, _) => Reposition();
-        SizeChanged += (_, _) => Reposition();
-        SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
-        Closed += (_, _) => SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
+        SizeChanged += (_, _) => ReapplyPlacement();
+
+        // TranslucentTB (and similar taskbar effects) re-raise the taskbar when a window opens,
+        // which can draw their blur/tint over the chip. Re-assert top-most each second so the
+        // chip stays above the effect and renders crisply.
+        var keepTop = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        keepTop.Tick += (_, _) => BringToTop();
+        keepTop.Start();
+    }
+
+    private void BringToTop()
+    {
+        if (!IsVisible) return;
+        var hwnd = Handle;
+        if (hwnd != IntPtr.Zero)
+            SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE);
+    }
+
+    /// <summary>Places the chip inside the given taskbar strip; <paramref name="rightAligned"/>
+    /// puts it at the right corner (clear of the clock), otherwise the left corner.</summary>
+    public void PlaceInTaskbar(PixelRect taskbar, bool rightAligned)
+    {
+        _taskbar = taskbar;
+        _rightAligned = rightAligned;
+        ReapplyPlacement();
     }
 
     /// <summary>Rebuilds the chips from the latest samples (respects per-device overrides).</summary>
@@ -74,7 +99,7 @@ public sealed class OverlayWindow : Window
             var brush = BatteryStatus.Evaluate(s.Percent, _settings.ThresholdPercent) == BatteryState.Low ? Red : Green;
             _panel.Children.Add(BuildChip(s.Category, s.Percent, brush, name));
         }
-        Reposition();
+        ReapplyPlacement();
     }
 
     private static UIElement BuildChip(DeviceCategory category, int percent, Brush brush, string tooltip)
@@ -92,16 +117,23 @@ public sealed class OverlayWindow : Window
         return row;
     }
 
-    private void OnDisplayChanged(object? sender, EventArgs e) => Dispatcher.Invoke(Reposition);
-
-    private void Reposition()
+    private void ReapplyPlacement()
     {
-        var wa = SystemParameters.WorkArea;
-        var (x, y) = OverlayPositioner.Compute(
-            wa.Left, wa.Top, wa.Width, wa.Height, ActualWidth, ActualHeight, _settings.OverlayMargin);
-        Left = x;
-        Top = y;
+        if (_taskbar is not { } tb) return;
+        var hwnd = Handle;
+        if (hwnd == IntPtr.Zero || !GetWindowRect(hwnd, out var r)) return;
+
+        // Work entirely in physical pixels (taskbar rects are physical), so DPI scaling can't
+        // throw the chip out of the taskbar strip.
+        int w = r.right - r.left, h = r.bottom - r.top;
+        var (x, y) = TaskbarOverlayPlacement.PositionInTaskbar(
+            tb.Left, tb.Top, tb.Width, tb.Height,
+            w, h, _settings.OverlayMargin, _settings.ClockReserveWidth, _rightAligned);
+        SetWindowPos(hwnd, HWND_TOPMOST, (int)x, (int)y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
     }
+
+    /// <summary>The native window handle, so the fullscreen scan can skip our own overlay.</summary>
+    public IntPtr Handle => new WindowInteropHelper(this).Handle;
 
     private void ApplyExStyles()
     {
@@ -112,4 +144,10 @@ public sealed class OverlayWindow : Window
 
     [DllImport("user32.dll", SetLastError = true)] private static extern int GetWindowLong(IntPtr hWnd, int index);
     [DllImport("user32.dll", SetLastError = true)] private static extern int SetWindowLong(IntPtr hWnd, int index, int value);
+
+    private const uint SWP_NOSIZE = 0x0001, SWP_NOMOVE = 0x0002, SWP_NOACTIVATE = 0x0010;
+    private static readonly IntPtr HWND_TOPMOST = new(-1);
+    [StructLayout(LayoutKind.Sequential)] private struct RECT { public int left, top, right, bottom; }
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT r);
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
 }

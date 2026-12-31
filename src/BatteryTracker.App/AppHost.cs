@@ -11,6 +11,7 @@ using BatteryTracker.Core.Devices;
 using BatteryTracker.Core.Model;
 using BatteryTracker.Core.Readers;
 using BatteryTracker.Core.Startup;
+using BatteryTracker.Core.Ui;
 
 namespace BatteryTracker.App;
 
@@ -28,9 +29,9 @@ public sealed class AppHost : IDisposable
     private FullscreenWatcher _fullscreen = null!;
 
     private bool _userVisible = true;   // tray toggle
-    private bool _fullscreenHide;       // fullscreen app in front
     private bool _hasDevices;
     private IReadOnlyList<BatterySample> _lastSamples = Array.Empty<BatterySample>();
+    private DisplayLayout? _lastLayout;
 
     public AppHost()
     {
@@ -48,7 +49,7 @@ public sealed class AppHost : IDisposable
         _overlay.Show();
 
         _tray = new TrayIcon(AutoStart.IsEnabled(AutoStartValue));
-        _tray.ToggleOverlay += () => { _userVisible = !_userVisible; ApplyVisibility(); };
+        _tray.ToggleOverlay += () => { _userVisible = !_userVisible; ApplyPlacement(); };
         _tray.RefreshNow += () => _poller.RefreshNow();
         _tray.OpenSettings += OpenSettings;
         _tray.Exit += () => Application.Current.Shutdown();
@@ -73,11 +74,15 @@ public sealed class AppHost : IDisposable
         _poller.Updated += OnSamples;
         _poller.Start();
 
-        _fullscreen = new FullscreenWatcher();
-        _fullscreen.HiddenChanged += hide => { _fullscreenHide = hide; ApplyVisibility(); };
+        _fullscreen = new FullscreenWatcher(() => _overlay.Handle);
+        _fullscreen.LayoutChanged += layout =>
+        {
+            _lastLayout = layout;
+            ApplyPlacement();
+        };
         _fullscreen.Start();
 
-        ApplyVisibility();
+        ApplyPlacement();
     }
 
     private void OnSamples(IReadOnlyList<BatterySample> samples)
@@ -98,13 +103,33 @@ public sealed class AppHost : IDisposable
         _hasDevices = shown > 0;
         _overlay.Update(samples);                     // overlay skips hidden devices itself
         _tray.SetDevices(samples, IsHidden, shown);   // tray lists all, ticked = shown
-        ApplyVisibility();
+        ApplyPlacement();
     }
 
-    private void ApplyVisibility()
+    /// <summary>Shows the overlay in the right taskbar corner for the current fullscreen state,
+    /// or hides it (user toggle off, no devices, or every monitor fullscreen).</summary>
+    private void ApplyPlacement()
     {
-        bool show = _userVisible && !_fullscreenHide && _hasDevices;
-        _overlay.Visibility = show ? Visibility.Visible : Visibility.Hidden;
+        if (_lastLayout is not { } l)
+        {
+            _overlay.Visibility = Visibility.Hidden;
+            return;
+        }
+
+        var slot = TaskbarOverlayPlacement.DecideSlot(l.PrimaryFullscreen, l.SecondaryFullscreen, l.SecondaryExists);
+        bool show = _userVisible && _hasDevices && slot != OverlaySlot.Hidden;
+        if (!show)
+        {
+            _overlay.Visibility = Visibility.Hidden;
+            return;
+        }
+
+        if (slot == OverlaySlot.SecondaryRight && l.SecondaryTaskbar is { } sec)
+            _overlay.PlaceInTaskbar(sec, rightAligned: true);
+        else
+            _overlay.PlaceInTaskbar(l.PrimaryTaskbar, rightAligned: false);
+
+        _overlay.Visibility = Visibility.Visible;
     }
 
     private void SyncAutoStart()
