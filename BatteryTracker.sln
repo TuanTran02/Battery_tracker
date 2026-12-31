@@ -1,0 +1,50 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{7599B1AB-9593-4DAB-A40B-E1F6FBE20791}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BatteryTracker.Core", "src\BatteryTracker.Core\BatteryTracker.Core.csproj", "{5FC5380A-0CB3-4BCB-A546-37BD82997067}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BatteryTracker.App", "src\BatteryTracker.App\BatteryTracker.App.csproj", "{2259DD2C-7C86-4914-BFA2-254B890F45DB}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BatteryTracker.Probe", "src\BatteryTracker.Probe\BatteryTracker.Probe.csproj", "{54442E61-7D3C-47E4-A7EA-E3F4631E8D78}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{4E551FCD-2382-4130-9410-03CFDAD578EF}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BatteryTracker.Tests", "tests\BatteryTracker.Tests\BatteryTracker.Tests.csproj", "{CF09E0D6-2009-4D4D-87D3-76A829779C19}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{5FC5380A-0CB3-4BCB-A546-37BD82997067}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5FC5380A-0CB3-4BCB-A546-37BD82997067}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5FC5380A-0CB3-4BCB-A546-37BD82997067}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5FC5380A-0CB3-4BCB-A546-37BD82997067}.Release|Any CPU.Build.0 = Release|Any CPU
+		{2259DD2C-7C86-4914-BFA2-254B890F45DB}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{2259DD2C-7C86-4914-BFA2-254B890F45DB}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{2259DD2C-7C86-4914-BFA2-254B890F45DB}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{2259DD2C-7C86-4914-BFA2-254B890F45DB}.Release|Any CPU.Build.0 = Release|Any CPU
+		{54442E61-7D3C-47E4-A7EA-E3F4631E8D78}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{54442E61-7D3C-47E4-A7EA-E3F4631E8D78}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{54442E61-7D3C-47E4-A7EA-E3F4631E8D78}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{54442E61-7D3C-47E4-A7EA-E3F4631E8D78}.Release|Any CPU.Build.0 = Release|Any CPU
+		{CF09E0D6-2009-4D4D-87D3-76A829779C19}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{CF09E0D6-2009-4D4D-87D3-76A829779C19}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{CF09E0D6-2009-4D4D-87D3-76A829779C19}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{CF09E0D6-2009-4D4D-87D3-76A829779C19}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{5FC5380A-0CB3-4BCB-A546-37BD82997067} = {7599B1AB-9593-4DAB-A40B-E1F6FBE20791}
+		{2259DD2C-7C86-4914-BFA2-254B890F45DB} = {7599B1AB-9593-4DAB-A40B-E1F6FBE20791}
+		{54442E61-7D3C-47E4-A7EA-E3F4631E8D78} = {7599B1AB-9593-4DAB-A40B-E1F6FBE20791}
+		{CF09E0D6-2009-4D4D-87D3-76A829779C19} = {4E551FCD-2382-4130-9410-03CFDAD578EF}
+	EndGlobalSection
+EndGlobal
