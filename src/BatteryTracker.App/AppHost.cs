@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using BatteryTracker.App.Fullscreen;
 using BatteryTracker.App.Ui;
@@ -29,6 +30,7 @@ public sealed class AppHost : IDisposable
     private bool _userVisible = true;   // tray toggle
     private bool _fullscreenHide;       // fullscreen app in front
     private bool _hasDevices;
+    private IReadOnlyList<BatterySample> _lastSamples = Array.Empty<BatterySample>();
 
     public AppHost()
     {
@@ -56,6 +58,13 @@ public sealed class AppHost : IDisposable
             SettingsStore.Save(_settingsPath, _settings);
             SyncAutoStart();
         };
+        _tray.DeviceVisibilityToggled += (id, hidden) =>
+        {
+            _settings.Overrides.TryGetValue(id, out var ov);
+            _settings.Overrides[id] = (ov ?? new DeviceOverride()) with { Hidden = hidden };
+            SettingsStore.Save(_settingsPath, _settings);
+            ApplyToUi(_lastSamples);
+        };
 
         var interval = TimeSpan.FromSeconds(Math.Max(3, _settings.PollIntervalSeconds));
         _poller = new Poller(new IBatteryReader[] { new BluetoothPropertyReader(), new AulaCompxDongleReader() }, interval);
@@ -73,11 +82,21 @@ public sealed class AppHost : IDisposable
     {
         Application.Current.Dispatcher.Invoke(() =>
         {
-            _hasDevices = samples.Count > 0;
-            _overlay.Update(samples);
-            _tray.SetDevices(samples);
-            ApplyVisibility();
+            _lastSamples = samples;
+            ApplyToUi(samples);
         });
+    }
+
+    private bool IsHidden(string deviceId) =>
+        _settings.Overrides.TryGetValue(deviceId, out var ov) && ov.Hidden;
+
+    private void ApplyToUi(IReadOnlyList<BatterySample> samples)
+    {
+        int shown = samples.Count(s => !IsHidden(s.DeviceId));
+        _hasDevices = shown > 0;
+        _overlay.Update(samples);                     // overlay skips hidden devices itself
+        _tray.SetDevices(samples, IsHidden, shown);   // tray lists all, ticked = shown
+        ApplyVisibility();
     }
 
     private void ApplyVisibility()

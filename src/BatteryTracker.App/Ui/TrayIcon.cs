@@ -25,6 +25,8 @@ public sealed class TrayIcon : IDisposable
     public event Action? OpenSettings;
     public event Action? Exit;
     public event Action<bool>? AutoStartChanged;
+    /// <summary>(deviceId, hidden) — user ticked/unticked a device row to show/hide it.</summary>
+    public event Action<string, bool>? DeviceVisibilityToggled;
 
     public TrayIcon(bool autoStartChecked)
     {
@@ -59,23 +61,40 @@ public sealed class TrayIcon : IDisposable
         _notify.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ToggleOverlay?.Invoke(); };
     }
 
-    /// <summary>Refreshes the tooltip and the device rows in the menu.</summary>
-    public void SetDevices(IReadOnlyList<BatterySample> samples)
+    /// <summary>
+    /// Refreshes the tooltip and the device rows. Each row is a checkable item —
+    /// ticked = shown on the overlay, unticked = hidden — so the user can hide any
+    /// device they don't use. <paramref name="isHidden"/> gives each device's current
+    /// state; <paramref name="shownCount"/> is how many actually reach the overlay.
+    /// </summary>
+    public void SetDevices(IReadOnlyList<BatterySample> samples, Func<string, bool> isHidden, int shownCount)
     {
-        foreach (var item in _deviceItems) _menu.Items.Remove(item);
+        foreach (var item in _deviceItems) { _menu.Items.Remove(item); item.Dispose(); }
         _deviceItems.Clear();
 
         int insertAt = _menu.Items.IndexOf(_devicesSeparator);
         foreach (var s in samples)
         {
-            var item = new ToolStripMenuItem($"{s.Name} — {s.Percent}%") { Enabled = false };
+            var id = s.DeviceId;
+            var item = new ToolStripMenuItem($"{s.Name} — {s.Percent}%")
+            {
+                CheckOnClick = true,
+                Checked = !isHidden(id),
+                Tag = id,
+                ToolTipText = "Bỏ chọn để ẩn thiết bị này khỏi thanh pin",
+            };
+            item.Click += (sender, _) =>
+            {
+                var mi = (ToolStripMenuItem)sender!;
+                DeviceVisibilityToggled?.Invoke((string)mi.Tag!, !mi.Checked);
+            };
             _menu.Items.Insert(++insertAt, item);
             _deviceItems.Add(item);
         }
 
         _notify.Text = samples.Count == 0
             ? "Battery Tracker — không có thiết bị"
-            : Truncate($"Battery Tracker — {samples.Count} thiết bị");
+            : Truncate($"Battery Tracker — hiện {shownCount}/{samples.Count} thiết bị");
     }
 
     public void SetAutoStartChecked(bool value) => _autoStartItem.Checked = value;

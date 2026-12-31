@@ -9,8 +9,10 @@ namespace BatteryTracker.Core.Readers;
 
 /// <summary>
 /// Reads battery for Bluetooth devices (BLE and classic/HFP) via the Windows
-/// device property DEVPKEY_Bluetooth_Battery ({104EA319-...} 2). Covers every
-/// connected Bluetooth device that reports a level, with no per-vendor code.
+/// device property DEVPKEY_Bluetooth_Battery ({104EA319-...} 2). Only devices that
+/// are currently connected are reported: Windows keeps a paired-but-powered-off
+/// device enumerated with its last-known battery, which we filter out by comparing
+/// the device's last arrival and removal timestamps.
 /// </summary>
 public sealed class BluetoothPropertyReader : IBatteryReader
 {
@@ -19,12 +21,24 @@ public sealed class BluetoothPropertyReader : IBatteryReader
 
     private static DEVPROPKEY _batteryKey = new(new Guid("104EA319-6EE2-4701-BD47-8DDBF425BBE5"), 2);
     private static DEVPROPKEY _nameKey = new(new Guid("B725F130-47EF-101A-A5F1-02608C9EEBAC"), 10); // DEVPKEY_NAME
+    private static DEVPROPKEY _arrivalKey = new(new Guid("83DA6326-97A6-4088-9453-A1923F573B29"), 102); // LastArrivalDate
+    private static DEVPROPKEY _removalKey = new(new Guid("83DA6326-97A6-4088-9453-A1923F573B29"), 103); // LastRemovalDate
 
     public string Source => "bluetooth";
 
     public IReadOnlyList<BatterySample> Read()
     {
         var result = new List<BatterySample>();
+        foreach (var d in Enumerate())
+            if (d.Connected) result.Add(d.Sample);
+        return result;
+    }
+
+    /// <summary>Every BT device that reports a battery level, with its connection state and
+    /// raw arrival/removal timestamps (FILETIME ticks). For diagnostics and for <see cref="Read"/>.</summary>
+    public IReadOnlyList<(BatterySample Sample, bool Connected, long Arrival, long Removal)> Enumerate()
+    {
+        var result = new List<(BatterySample, bool, long, long)>();
         IntPtr set = SetupDiGetClassDevsW(IntPtr.Zero, null, IntPtr.Zero, DIGCF_PRESENT | DIGCF_ALLCLASSES);
         if (set == (IntPtr)(-1)) return result;
         try
@@ -39,8 +53,16 @@ public sealed class BluetoothPropertyReader : IBatteryReader
                 var id = GetInstanceId(set, ref data);
                 if (string.IsNullOrWhiteSpace(name)) name = id;
 
-                result.Add(new BatterySample(
-                    id, name, DeviceClassifier.Classify(name, 0, 0), pct, null, DateTimeOffset.Now, Source));
+                long arrival = GetFileTime(set, ref data, ref _arrivalKey);
+                long removal = GetFileTime(set, ref data, ref _removalKey);
+                // Connected now = not removed more recently than it last arrived.
+                // Conservative: only a strictly-newer removal marks it offline, so a
+                // device without reliable timestamps is still shown.
+                bool connected = arrival >= removal;
+
+                var sample = new BatterySample(
+                    id, name, DeviceClassifier.Classify(name, 0, 0), pct, null, DateTimeOffset.Now, Source);
+                result.Add((sample, connected, arrival, removal));
             }
         }
         finally { SetupDiDestroyDeviceInfoList(set); }
@@ -57,6 +79,14 @@ public sealed class BluetoothPropertyReader : IBatteryReader
             return true;
         }
         return false;
+    }
+
+    private static long GetFileTime(IntPtr set, ref SP_DEVINFO_DATA data, ref DEVPROPKEY key)
+    {
+        var buf = new byte[8];
+        if (SetupDiGetDevicePropertyW(set, ref data, ref key, out _, buf, buf.Length, out int req, 0) && req >= 8)
+            return BitConverter.ToInt64(buf, 0);
+        return 0;
     }
 
     private static string GetString(IntPtr set, ref SP_DEVINFO_DATA data, ref DEVPROPKEY key)
