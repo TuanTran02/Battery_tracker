@@ -485,3 +485,6 @@ $RECYCLE.BIN/
 
 # superpowers execution workspace (scratch)
 .superpowers/
+
+# Fix: the generic *.app rule above also matches our BatteryTracker.App project dir
+!/src/BatteryTracker.App/
