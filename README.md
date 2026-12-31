@@ -12,14 +12,24 @@ thanh taskbar**.
 - Tự **ẩn khi xem video/chơi game toàn màn hình**, hiện lại khi thoát toàn màn hình
   hoặc Alt-Tab ra ngoài.
 
-## Thiết bị được hỗ trợ (v1)
+## Thiết bị được hỗ trợ
 
-- **Bluetooth** (BLE và classic/HFP): mọi thiết bị báo pin qua Windows — chuột, bàn phím,
-  tai nghe, loa… (đọc qua `DEVPKEY_Bluetooth_Battery`, không cần mã riêng từng hãng).
-- **Dongle AULA** (bàn phím AULA F75, VID 3554 / PID FA09).
+- **Bluetooth** (BLE và classic/HFP): đọc pin qua `DEVPKEY_Bluetooth_Battery`, không cần
+  mã riêng từng hãng. Thiết bị **classic** chỉ hiện khi **đang kết nối thật** (kiểm tra qua
+  `BluetoothFindFirstDevice`), nên loa/tai nghe tắt nguồn sẽ tự ẩn và bật lên là tự hiện lại —
+  không hiện pin cũ Windows còn giữ.
+- **Dongle AULA F75** (bàn phím, VID 3554 / PID FA09) — feature report.
+- **Dongle Attack Shark X11** (chuột, VID 1D57 / PID FA60) — đọc input report
+  (`03 xx 40 xx PP` trên usage page 0x000A), nhớ giá trị cũ khi lỡ nhịp.
 
-Các dongle/2.4G khác (Attack Shark, Razer, RK…) sẽ được thêm dần, mỗi hãng một driver
-(`IBatteryReader`).
+Mỗi dòng dongle/2.4G cần một driver (`IBatteryReader`) riêng vì giao thức khác nhau. Dongle
+chưa có driver (vd RK G68, Razer Viper) sẽ chưa hiện pin cho tới khi thêm driver.
+
+### Ẩn/hiện thiết bị thủ công
+
+Chuột phải icon pin trong khay → mỗi thiết bị có dấu tick. **Bỏ tick để ẩn** vĩnh viễn một
+thiết bị bạn không muốn thấy (lưu vào `settings.json`), tick lại để hiện. Dùng cho thiết bị
+vẫn kết nối nhưng bạn không muốn theo dõi.
 
 ## Yêu cầu
 
