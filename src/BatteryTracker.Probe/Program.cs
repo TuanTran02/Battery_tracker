@@ -1,2 +1,24 @@
-﻿// See https://aka.ms/new-console-template for more information
-Console.WriteLine("Hello, World!");
+﻿using BatteryTracker.Core.Devices;
+using BatteryTracker.Core.Readers;
+
+// Dev-only probe: prints what each battery reader currently reports.
+var readers = new IBatteryReader[]
+{
+    new AulaCompxDongleReader(),
+};
+
+foreach (var reader in readers)
+{
+    Console.WriteLine($"-- {reader.Source} --");
+    try
+    {
+        var samples = reader.Read();
+        if (samples.Count == 0) Console.WriteLine("  (none)");
+        foreach (var s in samples)
+            Console.WriteLine($"  {s.Name} [{s.Category}] {s.Percent}%  id={s.DeviceId}");
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"  ERROR: {ex.Message}");
+    }
+}
