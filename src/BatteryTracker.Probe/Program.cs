@@ -8,6 +8,9 @@ var readers = new IBatteryReader[]
     new AulaCompxDongleReader(),
 };
 
+var (fsState, fsCovers) = BatteryTracker.Core.Fullscreen.FullscreenProbe.Query();
+Console.WriteLine($"-- fullscreen -- state={fsState} coversMonitor={fsCovers} shouldHide={BatteryTracker.Core.Fullscreen.FullscreenEvaluator.ShouldHide(fsState, fsCovers)}");
+
 foreach (var reader in readers)
 {
     Console.WriteLine($"-- {reader.Source} --");
