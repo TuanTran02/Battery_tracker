@@ -4,12 +4,21 @@
     <ProjectReference Include="..\BatteryTracker.Core\BatteryTracker.Core.csproj" />
   </ItemGroup>
 
+  <!-- Both WPF and WinForms are used; drop their global usings so WPF Media types
+       (Brush/Color/...) and System.Windows.Application are unambiguous. The one file
+       that needs WinForms/Drawing (TrayIcon) imports them explicitly. -->
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
   </PropertyGroup>
 
 </Project>
