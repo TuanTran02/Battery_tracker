@@ -4,6 +4,7 @@ using BatteryTracker.Core.Readers;
 // Dev-only probe: prints what each battery reader currently reports.
 var readers = new IBatteryReader[]
 {
+    new BluetoothPropertyReader(),
     new AulaCompxDongleReader(),
 };
 
